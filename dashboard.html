@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPYROVER Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom HUD Styling */
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+        body {
+            font-family: 'Share Tech Mono', monospace;
+            background-color: #050505;
+            color: #00ff41; /* Hacker Green */
+            overflow: hidden;
+        }
+
+        /* CRT Scanline Effect */
+        .scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255,255,255,0),
+                rgba(255,255,255,0) 50%,
+                rgba(0,0,0,0.2) 50%,
+                rgba(0,0,0,0.2)
+            );
+            background-size: 100% 4px;
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #00ff41;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px #00ff41;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #0f380f;
+            border-radius: 2px;
+        }
+
+        /* Key Highlight Animation */
+        .key-active {
+            background-color: #00ff41 !important;
+            color: #000 !important;
+            box-shadow: 0 0 15px #00ff41;
+            transform: scale(0.95);
+        }
+
+        .hud-border {
+            border: 1px solid #0f380f;
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.1);
+            background: rgba(0, 20, 0, 0.8);
+        }
+
+        /* Blinking Text */
+        .blink {
+            animation: blinker 1.5s linear infinite;
+        }
+        @keyframes blinker {
+            50% { opacity: 0; }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #000; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #003300; 
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #00ff41; 
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col p-2 select-none">
+
+    <!-- CRT Overlay -->
+    <div class="scanlines"></div>
+
+    <!-- Header -->
+    <header class="flex justify-between items-center p-2 mb-2 hud-border rounded">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-robot text-2xl"></i>
+            <div>
+                <h1 class="text-xl font-bold tracking-widest">SPYROVER <span class="text-xs text-gray-500">MK-II</span></h1>
+                <div class="text-xs text-emerald-600">UNIT ID: SR-99X // REMOTE LINK ESTABLISHED</div>
+            </div>
+        </div>
+        
+        <div class="flex gap-6 text-sm">
+            <div class="flex items-center gap-2">
+                <i class="fas fa-wifi"></i>
+                <span id="ping-display">24ms</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <i class="fas fa-battery-three-quarters"></i>
+                <span id="voltage-display">12.4V</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <div class="w-3 h-3 rounded-full bg-green-500 blink" id="status-light"></div>
+                <span id="connection-status">ONLINE</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="flex-1 grid grid-cols-12 gap-2 overflow-hidden">
+        
+        <!-- LEFT COLUMN: Controls & Logs -->
+        <div class="col-span-3 flex flex-col gap-2">
+            
+            <!-- Motor Controls -->
+            <div class="hud-border p-4 rounded flex-1 flex flex-col items-center justify-center relative">
+                <h2 class="absolute top-2 left-3 text-xs opacity-50 border-b border-green-900 w-full">LOCOMOTION</h2>
+                
+                <!-- WASD Visualizer -->
+                <div class="grid grid-cols-3 gap-2 mb-6 mt-4">
+                    <div></div>
+                    <div id="key-w" class="w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all">W</div>
+                    <div></div>
+                    <div id="key-a" class="w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all">A</div>
+                    <div id="key-s" class="w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all">S</div>
+                    <div id="key-d" class="w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all">D</div>
+                </div>
+
+                <!-- Speed Slider -->
+                <div class="w-full px-4">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>THROTTLE</span>
+                        <span id="speed-val">50%</span>
+                    </div>
+                    <input type="range" min="0" max="100" value="50" class="w-full" id="speed-slider">
+                </div>
+            </div>
+
+            <!-- System Log -->
+            <div class="hud-border p-2 rounded h-48 flex flex-col">
+                <h2 class="text-xs opacity-50 mb-1 border-b border-green-900">SYSTEM LOG</h2>
+                <div id="console-log" class="flex-1 overflow-y-auto text-xs font-mono p-1 space-y-1 text-green-300 opacity-80">
+                    <div>> System Boot Sequence Initiated...</div>
+                    <div>> Checking Peripherals... OK</div>
+                    <div>> Camera Feed... ACQUIRED</div>
+                    <div>> Waiting for input...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER COLUMN: Video Feed -->
+        <div class="col-span-6 relative hud-border rounded overflow-hidden bg-black flex items-center justify-center group">
+            
+            <!-- Real Video Feed Stream -->
+            <!-- REPLACE 'localhost' below with your Raspberry Pi's IP Address -->
+            <img src="http://localhost:5000/video_feed" 
+                 onerror="this.style.display='none'; document.getElementById('video-placeholder').style.display='block';"
+                 class="absolute inset-0 w-full h-full object-cover opacity-80"
+                 alt="Live Feed">
+
+            <!-- Fallback/Placeholder (Shown if stream is offline) -->
+            <div id="video-placeholder" class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1542256810-7431e7c5415c?q=80&w=2940&auto=format&fit=crop')] bg-cover bg-center opacity-40 grayscale contrast-125 brightness-75 hidden"></div>
+            
+            <!-- Video Noise/Grain Overlay -->
+            <div class="absolute inset-0 opacity-10 pointer-events-none" style="background-image: url('data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E');"></div>
+
+            <!-- HUD Overlays -->
+            <div class="absolute top-4 left-4 flex gap-2">
+                <span class="bg-red-600 text-white px-2 py-0.5 text-xs font-bold rounded animate-pulse">REC</span>
+                <span class="bg-black/50 border border-green-500/50 px-2 py-0.5 text-xs">CAM-1</span>
+            </div>
+
+            <!-- Center Crosshair -->
+            <div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-60">
+                <div class="relative w-16 h-16 border border-green-500/50">
+                    <div class="absolute top-1/2 left-0 w-full h-[1px] bg-green-500/50"></div>
+                    <div class="absolute top-0 left-1/2 w-[1px] h-full bg-green-500/50"></div>
+                </div>
+            </div>
+
+            <!-- Status Text Bottom -->
+            <div class="absolute bottom-4 left-0 w-full text-center text-xs opacity-70 tracking-[0.2em]">
+                NO SIGNAL DETECTED ON SECTOR 7 // AUTOPILOT DISENGAGED
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Telemetry -->
+        <div class="col-span-3 flex flex-col gap-2">
+            
+            <!-- Camera Gimbal Control -->
+            <div class="hud-border p-4 rounded h-1/4 relative flex flex-col justify-center">
+                <h2 class="absolute top-2 left-3 text-xs opacity-50 border-b border-green-900 w-full">GIMBAL TILT</h2>
+                <div class="flex items-center gap-4 h-full pt-4">
+                    <i class="fas fa-video text-xl opacity-70"></i>
+                    <input type="range" min="0" max="180" value="90" class="w-full" id="tilt-slider">
+                    <span id="tilt-val" class="w-8 text-right text-sm">90°</span>
+                </div>
+            </div>
+
+            <!-- Sensor Data -->
+            <div class="hud-border p-4 rounded flex-1 flex flex-col gap-4">
+                <h2 class="text-xs opacity-50 border-b border-green-900 pb-1">SENSORS</h2>
+                
+                <!-- Mock Sonar -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>FRONT SONAR</span>
+                        <span id="sonar-val">120cm</span>
+                    </div>
+                    <div class="w-full bg-green-900/30 h-2 rounded overflow-hidden">
+                        <div id="sonar-bar" class="bg-green-500 h-full w-[60%] transition-all duration-300"></div>
+                    </div>
+                </div>
+
+                <!-- Internal Temp -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>CPU TEMP</span>
+                        <span id="temp-val">42°C</span>
+                    </div>
+                    <div class="w-full bg-green-900/30 h-2 rounded overflow-hidden">
+                        <div id="temp-bar" class="bg-emerald-500 h-full w-[40%] transition-all duration-1000"></div>
+                    </div>
+                </div>
+
+                <!-- GPS Map Placeholder -->
+                <div class="flex-1 bg-green-900/10 border border-green-900/50 rounded mt-2 relative overflow-hidden flex items-center justify-center">
+                    <!-- Simple Grid for Map -->
+                    <div class="absolute inset-0" style="background-image: radial-gradient(rgba(0,255,65,0.2) 1px, transparent 1px); background-size: 20px 20px;"></div>
+                    <i class="fas fa-location-arrow text-2xl animate-pulse"></i>
+                    <div class="absolute bottom-1 right-1 text-[10px] text-green-700">GPS: 34.0522° N, 118.2437° W</div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer Commands -->
+    <footer class="hud-border p-2 mt-2 rounded flex justify-between items-center text-xs">
+        <div class="flex gap-4">
+            <button onclick="logMessage('Execute: LIGHTS_TOGGLE')" class="hover:bg-green-900/50 px-3 py-1 border border-green-700 rounded transition-colors">
+                [L] LIGHTS
+            </button>
+            <button onclick="logMessage('Execute: HORN_PULSE')" class="hover:bg-green-900/50 px-3 py-1 border border-green-700 rounded transition-colors">
+                [H] HORN
+            </button>
+            <button onclick="logMessage('Execute: CALIBRATE_SENSORS')" class="hover:bg-green-900/50 px-3 py-1 border border-green-700 rounded transition-colors">
+                [C] CALIBRATE
+            </button>
+        </div>
+        <div class="opacity-50">v2.4.0-build</div>
+    </footer>
+
+    <script>
+        // --- CONFIGURATION ---
+        const WEBSOCKET_URL = "ws://localhost:8080"; // Replace with your ESP32/Pi IP
+        let socket;
+        let isConnected = false;
+
+        // --- DOM ELEMENTS ---
+        const speedSlider = document.getElementById('speed-slider');
+        const speedVal = document.getElementById('speed-val');
+        const tiltSlider = document.getElementById('tilt-slider');
+        const tiltVal = document.getElementById('tilt-val');
+        const logContainer = document.getElementById('console-log');
+        const statusText = document.getElementById('connection-status');
+        const statusLight = document.getElementById('status-light');
+
+        // --- STATE ---
+        const keys = { w: false, a: false, s: false, d: false };
+        let currentSpeed = 50;
+
+        // --- WEBSOCKET LOGIC ---
+        function initWebSocket() {
+            logMessage("Attempting to connect to Rover...");
+            
+            // NOTE: Uncomment this block when you have the hardware ready
+            /*
+            try {
+                socket = new WebSocket(WEBSOCKET_URL);
+                
+                socket.onopen = () => {
+                    isConnected = true;
+                    statusText.innerText = "LINKED";
+                    statusLight.classList.remove('bg-red-500');
+                    statusLight.classList.add('bg-green-500');
+                    logMessage(">> UPLINK ESTABLISHED");
+                };
+
+                socket.onclose = () => {
+                    isConnected = false;
+                    statusText.innerText = "OFFLINE";
+                    statusLight.classList.remove('bg-green-500');
+                    statusLight.classList.add('bg-red-500');
+                    logMessage("!! LINK LOST");
+                };
+
+                socket.onmessage = (event) => {
+                    // Handle incoming telemetry
+                    // const data = JSON.parse(event.data);
+                    // updateTelemetry(data);
+                };
+
+            } catch (e) {
+                logMessage("!! CONNECTION ERROR: " + e.message);
+            }
+            */
+           
+           // Mock Connection for Demo
+           setTimeout(() => {
+               logMessage(">> DEMO MODE: Hardware simulation active");
+           }, 1000);
+        }
+
+        function sendCommand(cmd) {
+            // logMessage(`TX: ${JSON.stringify(cmd)}`); // Debug logs
+            if (isConnected && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify(cmd));
+            }
+        }
+
+        // --- INPUT HANDLING ---
+        function updateMovement() {
+            // Highlight Keys
+            document.getElementById('key-w').className = `w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all ${keys.w ? 'key-active' : ''}`;
+            document.getElementById('key-a').className = `w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all ${keys.a ? 'key-active' : ''}`;
+            document.getElementById('key-s').className = `w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all ${keys.s ? 'key-active' : ''}`;
+            document.getElementById('key-d').className = `w-12 h-12 border border-green-500 rounded flex items-center justify-center font-bold transition-all ${keys.d ? 'key-active' : ''}`;
+
+            // Construct Payload
+            const payload = {
+                x: keys.d ? 1 : (keys.a ? -1 : 0),
+                y: keys.w ? 1 : (keys.s ? -1 : 0),
+                speed: parseInt(speedSlider.value)
+            };
+
+            // Only send if moving or if logic requires continuous stream
+            if (payload.x !== 0 || payload.y !== 0) {
+               // sendCommand({ type: 'move', ...payload });
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) {
+                keys[key] = true;
+                updateMovement();
+            }
+            // Optional: Keyboard shortcuts for buttons
+            if (key === 'l') logMessage('Execute: LIGHTS_TOGGLE');
+            if (key === 'h') logMessage('Execute: HORN_PULSE');
+        });
+
+        window.addEventListener('keyup', (e) => {
+            const key = e.key.toLowerCase();
+            if (keys.hasOwnProperty(key)) {
+                keys[key] = false;
+                updateMovement();
+                // Send stop command if needed
+                if (!keys.w && !keys.a && !keys.s && !keys.d) {
+                    // sendCommand({ type: 'stop' });
+                }
+            }
+        });
+
+        // --- UI UPDATES ---
+        speedSlider.addEventListener('input', (e) => {
+            speedVal.innerText = e.target.value + '%';
+            sendCommand({ type: 'speed', value: e.target.value });
+        });
+
+        tiltSlider.addEventListener('input', (e) => {
+            tiltVal.innerText = e.target.value + '°';
+            sendCommand({ type: 'tilt', value: e.target.value });
+        });
+
+        function logMessage(msg) {
+            const div = document.createElement('div');
+            div.innerText = `> ${msg}`;
+            logContainer.appendChild(div);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        // --- MOCK TELEMETRY (Simulation) ---
+        setInterval(() => {
+            // Fluctuate Ping
+            document.getElementById('ping-display').innerText = (20 + Math.floor(Math.random() * 10)) + 'ms';
+            
+            // Fluctuate Sonar
+            const dist = 100 + Math.floor(Math.random() * 40);
+            document.getElementById('sonar-val').innerText = dist + 'cm';
+            document.getElementById('sonar-bar').style.width = (dist / 2) + '%';
+            
+            // Fluctuate Temp
+            const temp = 40 + Math.random() * 2;
+            document.getElementById('temp-val').innerText = temp.toFixed(1) + '°C';
+
+        }, 2000);
+
+        // --- INITIALIZATION ---
+        initWebSocket();
+
+    </script>
+</body>
+</html>
